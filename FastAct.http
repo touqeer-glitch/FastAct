@@ -1,0 +1,74 @@
+@FastAct_HostAddress = http://localhost:5215
+
+### 1. Get the list of business centers (TikTok GET open_api/v1.3/bc/get/)
+### Uses Access-Token from config (user_permanent_auth_code)
+GET {{FastAct_HostAddress}}/api/businesscenters
+Accept: application/json
+
+###
+
+### 2a. Create a new business center (TikTok POST open_api/v1.3/bc/create/)
+POST {{FastAct_HostAddress}}/api/businesscenters
+Content-Type: application/json
+
+{
+  "type": "SELF_SERVICE",
+  "registered_area": "AE",
+  "company_name": "Test Company through BC API",
+  "bc_name": "{{BC Name}}",
+  "timezone": "Asia/Dubai",
+  "currency": "USD",
+  "contact_info": {
+    "secondary_industry": "290101",
+    "name": "First Name Last Name",
+    "email": "email@domain.com",
+    "phone": "xxxxxxxxx",
+    "phone_region_code": "AE"
+  }
+}
+
+###
+
+### 2b. Add new business center as partner in agency business center (TikTok POST open_api/v1.3/bc/partner/add/)
+### Uses Agency Access-Token from config
+POST {{FastAct_HostAddress}}/api/businesscenters/partner
+Content-Type: application/json
+
+{
+  "bc_id": "{{Agency BC ID}}",
+  "partner_id": "{{Advertiser BC ID}}",
+  "asset_type": "ADVERTISER",
+  "asset_ids": ["{{Ad Account ID}}"],
+  "advertiser_role": "ADMIN"
+}
+
+###
+
+### 3. Get the list of Business Center Verification Info (TikTok GET bc/advertiser/qualification/get/?bc_id=...&page=1&page_size=50)
+### Uses Agency Access-Token from config
+GET {{FastAct_HostAddress}}/api/businesscenters/verification-info?bc_id=BC_ID_From_Previous_Step_Here&page=1&page_size=50
+Accept: application/json
+
+###
+
+### Run full flow: list → create or add partner → verification info
+POST {{FastAct_HostAddress}}/api/businesscenters/flow
+Content-Type: application/json
+
+{
+  "type": "SELF_SERVICE",
+  "registered_area": "AE",
+  "company_name": "Test Company",
+  "bc_name": "New Partner Center",
+  "timezone": "Asia/Dubai",
+  "currency": "USD",
+  "contact_info": {
+    "secondary_industry": "290101",
+    "name": "Contact Name",
+    "email": "contact@domain.com",
+    "phone": "xxxxxxxxx",
+    "phone_region_code": "AE"
+  }
+}
+
+###
