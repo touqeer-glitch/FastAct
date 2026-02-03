@@ -3,7 +3,9 @@ using System.Text.Json.Serialization;
 namespace FastAct.Models.TikTok;
 
 /// <summary>
-/// Request body for POST open_api/v1.3/bc/create/
+/// Request body for POST open_api/v1.3/bc/create/.
+/// type: SELF_SERVICE | SELF_SERVICE_AGENCY | NORMAL (deprecated). registered_area, company_name, currency required for SELF_SERVICE/SELF_SERVICE_AGENCY.
+/// contact_info valid for SELF_SERVICE/SELF_SERVICE_AGENCY; secondary_industry required when type is SELF_SERVICE.
 /// </summary>
 public class TikTokCreateBusinessCenterRequest
 {

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace FastAct.Models.TikTok;
 
 /// <summary>
-/// Request body for POST open_api/v1.3/bc/partner/add/
+/// Request body for POST open_api/v1.3/bc/partner/add/. Add partner and share ad account (asset_ids) with the partner BC. Response data is empty {}.
 /// </summary>
 public class TikTokAddPartnerRequest
 {

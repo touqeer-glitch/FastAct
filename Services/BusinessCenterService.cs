@@ -6,41 +6,52 @@ using Microsoft.Extensions.Options;
 namespace FastAct.Services;
 
 /// <summary>
-/// Business center service that calls TikTok Business API (bc/get, bc/create, bc/partner/add, bc/advertiser/qualification/get).
-/// Uses AccessToken for get/create and AgencyAccessToken for partner/add and qualification/get.
+/// Business center service that calls TikTok Business API.
+/// Tokens are passed per request (obtained from other APIs before calling).
 /// </summary>
 public class BusinessCenterService : IBusinessCenterService
 {
     private readonly ITikTokBusinessApiClient _tikTok;
-    private readonly TikTokBusinessApiOptions _options;
     private readonly ILogger<BusinessCenterService> _logger;
 
-    public BusinessCenterService(ITikTokBusinessApiClient tikTok, IOptions<TikTokBusinessApiOptions> options, ILogger<BusinessCenterService> logger)
+    public BusinessCenterService(ITikTokBusinessApiClient tikTok, ILogger<BusinessCenterService> logger)
     {
         _tikTok = tikTok;
-        _options = options.Value;
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<BusinessCenter>> GetBusinessCentersAsync(CancellationToken cancellationToken = default)
+    public async Task<BusinessCenterListResponse> GetBusinessCentersAsync(string accessToken, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
     {
-        var response = await _tikTok.GetBusinessCentersAsync(_options.AccessToken, cancellationToken).ConfigureAwait(false);
+        var response = await _tikTok.GetBusinessCentersAsync(accessToken, page, pageSize, cancellationToken).ConfigureAwait(false);
         if (response.Code != 0 || response.Data?.List == null)
         {
             _logger.LogWarning("TikTok bc/get failed: Code={Code}, Message={Message}", response.Code, response.Message);
-            return Array.Empty<BusinessCenter>();
+            return new BusinessCenterListResponse { List = Array.Empty<BusinessCenter>(), PageInfo = new PageInfo() };
         }
-        return response.Data.List.Select(x => new BusinessCenter
+        var list = response.Data.List.Select(x => new BusinessCenter
         {
-            Id = x.BcId,
-            Name = x.BcName ?? string.Empty,
-            TimeZone = x.Timezone,
-            Currency = x.Currency,
-            CreatedAt = default
+            Id = x.BcInfo.BcId,
+            Name = x.BcInfo.Name ?? string.Empty,
+            Company = x.BcInfo.Company,
+            TimeZone = x.BcInfo.Timezone,
+            Currency = x.BcInfo.Currency,
+            OrganizationType = x.BcInfo.OrganizationType,
+            RegisteredArea = x.BcInfo.RegisteredArea,
+            Status = x.BcInfo.Status,
+            Type = x.BcInfo.Type,
+            UserRole = x.UserRole
         }).ToList();
+        var pageInfo = response.Data.PageInfo;
+        return new BusinessCenterListResponse
+        {
+            List = list,
+            PageInfo = pageInfo != null
+                ? new PageInfo { Page = pageInfo.Page, PageSize = pageInfo.PageSize, TotalNumber = pageInfo.TotalNumber, TotalPage = pageInfo.TotalPage }
+                : new PageInfo()
+        };
     }
 
-    public async Task<BusinessCenter> CreateBusinessCenterAsync(CreateBusinessCenterRequest request, CancellationToken cancellationToken = default)
+    public async Task<BusinessCenter> CreateBusinessCenterAsync(string accessToken, CreateBusinessCenterRequest request, CancellationToken cancellationToken = default)
     {
         var body = new TikTokCreateBusinessCenterRequest
         {
@@ -59,20 +70,22 @@ public class BusinessCenterService : IBusinessCenterService
                 PhoneRegionCode = request.ContactInfo.PhoneRegionCode
             }
         };
-        var response = await _tikTok.CreateBusinessCenterAsync(_options.AccessToken, body, cancellationToken).ConfigureAwait(false);
+        var response = await _tikTok.CreateBusinessCenterAsync(accessToken, body, cancellationToken).ConfigureAwait(false);
         if (response.Code != 0 || response.Data == null)
             throw new InvalidOperationException($"TikTok bc/create failed: Code={response.Code}, Message={response.Message}");
         return new BusinessCenter
         {
             Id = response.Data.BcId,
             Name = request.BcName,
+            Company = request.CompanyName,
             TimeZone = request.Timezone,
             Currency = request.Currency,
-            CreatedAt = DateTime.UtcNow
+            RegisteredArea = request.RegisteredArea,
+            Type = request.Type
         };
     }
 
-    public async Task AddPartnerAsync(AddPartnerRequest request, CancellationToken cancellationToken = default)
+    public async Task AddPartnerAsync(string agencyAccessToken, AddPartnerRequest request, CancellationToken cancellationToken = default)
     {
         var body = new TikTokAddPartnerRequest
         {
@@ -82,45 +95,57 @@ public class BusinessCenterService : IBusinessCenterService
             AssetIds = request.AssetIds,
             AdvertiserRole = request.AdvertiserRole
         };
-        var response = await _tikTok.AddPartnerAsync(_options.AgencyAccessToken, body, cancellationToken).ConfigureAwait(false);
+        var response = await _tikTok.AddPartnerAsync(agencyAccessToken, body, cancellationToken).ConfigureAwait(false);
         if (response.Code != 0)
             throw new InvalidOperationException($"TikTok bc/partner/add failed: Code={response.Code}, Message={response.Message}");
     }
 
-    public async Task<IReadOnlyList<BusinessCenterVerificationInfo>> GetVerificationInfoAsync(string bcId, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
+    public async Task<VerificationInfoListResponse> GetVerificationInfoAsync(string agencyAccessToken, string bcId, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
     {
-        var response = await _tikTok.GetAdvertiserQualificationAsync(_options.AgencyAccessToken, bcId, page, pageSize, cancellationToken).ConfigureAwait(false);
-        if (response.Code != 0 || response.Data?.List == null)
+        var response = await _tikTok.GetAdvertiserQualificationAsync(agencyAccessToken, bcId, page, pageSize, cancellationToken).ConfigureAwait(false);
+        if (response.Code != 0 || response.Data?.Qualifications == null)
         {
             _logger.LogWarning("TikTok advertiser/qualification/get failed: Code={Code}, Message={Message}", response.Code, response.Message);
-            return Array.Empty<BusinessCenterVerificationInfo>();
+            return new VerificationInfoListResponse { Qualifications = Array.Empty<BusinessCenterVerificationInfo>(), PageInfo = new PageInfo() };
         }
-        return response.Data.List.Select(x => new BusinessCenterVerificationInfo
+        var qualifications = response.Data.Qualifications.Select(x => new BusinessCenterVerificationInfo
         {
-            BusinessCenterId = x.BcId ?? bcId,
-            VerificationStatus = x.QualificationStatus ?? string.Empty,
-            VerificationType = x.QualificationType
+            QualificationId = x.QualificationId ?? string.Empty,
+            RegionCode = x.RegionCode,
+            LinkedAdvertiserCount = x.LinkedAdvertiserCount,
+            Status = x.Status ?? string.Empty,
+            OwnerAdvertiserId = x.OwnerAdvertiserId,
+            CompanyName = x.CompanyName
         }).ToList();
+        var pageInfo = response.Data.PageInfo;
+        return new VerificationInfoListResponse
+        {
+            Qualifications = qualifications,
+            PageInfo = pageInfo != null
+                ? new PageInfo { Page = pageInfo.Page, PageSize = pageInfo.PageSize, TotalNumber = pageInfo.TotalNumber, TotalPage = pageInfo.TotalPage }
+                : new PageInfo()
+        };
     }
 
-    public async Task<BusinessCenterFlowResult> RunFlowAsync(CreateBusinessCenterRequest newBusinessCenterRequest, CancellationToken cancellationToken = default)
+    public async Task<BusinessCenterFlowResult> RunFlowAsync(string accessToken, string agencyAccessToken, CreateBusinessCenterRequest newBusinessCenterRequest, CancellationToken cancellationToken = default)
     {
-        var businessCenters = await GetBusinessCentersAsync(cancellationToken).ConfigureAwait(false);
+        var bcResponse = await GetBusinessCentersAsync(accessToken, 1, 50, cancellationToken).ConfigureAwait(false);
+        var businessCenters = bcResponse.List;
         var createdNew = false;
         var addedAsPartner = false;
         string? newOrPartnerId = null;
 
         if (businessCenters.Count == 0)
         {
-            var newBc = await CreateBusinessCenterAsync(newBusinessCenterRequest, cancellationToken).ConfigureAwait(false);
+            var newBc = await CreateBusinessCenterAsync(accessToken, newBusinessCenterRequest, cancellationToken).ConfigureAwait(false);
             createdNew = true;
             newOrPartnerId = newBc.Id;
         }
         else
         {
-            var newBc = await CreateBusinessCenterAsync(newBusinessCenterRequest, cancellationToken).ConfigureAwait(false);
+            var newBc = await CreateBusinessCenterAsync(accessToken, newBusinessCenterRequest, cancellationToken).ConfigureAwait(false);
             var agencyBcId = businessCenters[0].Id;
-            await AddPartnerAsync(new AddPartnerRequest
+            await AddPartnerAsync(agencyAccessToken, new AddPartnerRequest
             {
                 BcId = agencyBcId,
                 PartnerId = newBc.Id,
@@ -132,22 +157,23 @@ public class BusinessCenterService : IBusinessCenterService
             newOrPartnerId = newBc.Id;
         }
 
-        var verificationInfo = string.IsNullOrEmpty(newOrPartnerId)
-            ? Array.Empty<BusinessCenterVerificationInfo>()
-            : await GetVerificationInfoAsync(newOrPartnerId, 1, 50, cancellationToken).ConfigureAwait(false);
-        var updatedBusinessCenters = await GetBusinessCentersAsync(cancellationToken).ConfigureAwait(false);
+        var verificationResponse = string.IsNullOrEmpty(newOrPartnerId)
+            ? new VerificationInfoListResponse { Qualifications = Array.Empty<BusinessCenterVerificationInfo>(), PageInfo = new PageInfo() }
+            : await GetVerificationInfoAsync(agencyAccessToken, newOrPartnerId, 1, 50, cancellationToken).ConfigureAwait(false);
+        var updatedResponse = await GetBusinessCentersAsync(accessToken, 1, 50, cancellationToken).ConfigureAwait(false);
 
         return new BusinessCenterFlowResult
         {
-            BusinessCenters = updatedBusinessCenters,
+            BusinessCenters = updatedResponse.List,
             CreatedNew = createdNew,
             AddedAsPartner = addedAsPartner,
             NewOrPartnerBusinessCenterId = newOrPartnerId,
-            VerificationInfo = verificationInfo
+            VerificationInfo = verificationResponse.Qualifications,
+            VerificationPageInfo = verificationResponse.PageInfo
         };
     }
 
-    public async Task AssignAssetAsync(AssignAssetRequest request, CancellationToken cancellationToken = default)
+    public async Task AssignAssetAsync(string accessToken, AssignAssetRequest request, CancellationToken cancellationToken = default)
     {
         var body = new TikTokAssetAssignRequest
         {
@@ -157,7 +183,7 @@ public class BusinessCenterService : IBusinessCenterService
             AssetId = request.AssetId,
             AdvertiserRole = request.AdvertiserRole
         };
-        var response = await _tikTok.AssignAssetAsync(_options.AccessToken, body, cancellationToken).ConfigureAwait(false);
+        var response = await _tikTok.AssignAssetAsync(accessToken, body, cancellationToken).ConfigureAwait(false);
         if (response.Code != 0)
             throw new InvalidOperationException($"TikTok bc/asset/assign failed: Code={response.Code}, Message={response.Message}");
     }

@@ -8,9 +8,9 @@ namespace FastAct.Services;
 public interface ITikTokBusinessApiClient
 {
     /// <summary>
-    /// GET open_api/v1.3/bc/get/ with Access-Token (user permanent auth code).
+    /// GET open_api/v1.3/bc/get/?page=...&page_size=... with Access-Token.
     /// </summary>
-    Task<TikTokApiResponse<TikTokBcGetResponseData>> GetBusinessCentersAsync(string accessToken, CancellationToken cancellationToken = default);
+    Task<TikTokApiResponse<TikTokBcGetResponseData>> GetBusinessCentersAsync(string accessToken, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// POST open_api/v1.3/bc/create/ with Access-Token and JSON body.

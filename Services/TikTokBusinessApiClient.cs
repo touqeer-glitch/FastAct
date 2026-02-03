@@ -28,9 +28,10 @@ public class TikTokBusinessApiClient : ITikTokBusinessApiClient
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    public async Task<TikTokApiResponse<TikTokBcGetResponseData>> GetBusinessCentersAsync(string accessToken, CancellationToken cancellationToken = default)
+    public async Task<TikTokApiResponse<TikTokBcGetResponseData>> GetBusinessCentersAsync(string accessToken, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, "open_api/v1.3/bc/get/");
+        var query = $"open_api/v1.3/bc/get/?page={page}&page_size={pageSize}";
+        var request = new HttpRequestMessage(HttpMethod.Get, query);
         request.Headers.Add("Access-Token", accessToken);
         return await SendAsync<TikTokBcGetResponseData>(request, cancellationToken).ConfigureAwait(false);
     }

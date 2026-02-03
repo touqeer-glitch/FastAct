@@ -1,15 +1,19 @@
 @FastAct_HostAddress = http://localhost:5215
+@AccessToken = your_user_permanent_auth_code_from_other_api
+@AgencyAccessToken = your_agency_permanent_auth_token_from_other_api
 
-### 1. Get the list of business centers (TikTok GET open_api/v1.3/bc/get/)
-### Uses Access-Token from config (user_permanent_auth_code)
-GET {{FastAct_HostAddress}}/api/businesscenters
+### 1. Get the list of Business Centers (TikTok GET open_api/v1.3/bc/get/?page=1&page_size=50)
+### Pass Access-Token. Response includes list + page_info. BC ID is needed for next steps (ad account, Top Up).
+GET {{FastAct_HostAddress}}/api/businesscenters?page=1&page_size=50
 Accept: application/json
+Access-Token: {{AccessToken}}
 
 ###
 
 ### 2a. Create a new business center (TikTok POST open_api/v1.3/bc/create/)
 POST {{FastAct_HostAddress}}/api/businesscenters
 Content-Type: application/json
+Access-Token: {{AccessToken}}
 
 {
   "type": "SELF_SERVICE",
@@ -30,9 +34,10 @@ Content-Type: application/json
 ###
 
 ### 2b. Add new business center as partner in agency business center (TikTok POST open_api/v1.3/bc/partner/add/)
-### Uses Agency Access-Token from config
+### Pass Agency-Access-Token (agency token from your other APIs)
 POST {{FastAct_HostAddress}}/api/businesscenters/partner
 Content-Type: application/json
+Agency-Access-Token: {{AgencyAccessToken}}
 
 {
   "bc_id": "{{Agency BC ID}}",
@@ -45,15 +50,18 @@ Content-Type: application/json
 ###
 
 ### 3. Get the list of Business Center Verification Info (TikTok GET bc/advertiser/qualification/get/?bc_id=...&page=1&page_size=50)
-### Uses Agency Access-Token from config
+### Pass Agency-Access-Token
 GET {{FastAct_HostAddress}}/api/businesscenters/verification-info?bc_id=BC_ID_From_Previous_Step_Here&page=1&page_size=50
 Accept: application/json
+Agency-Access-Token: {{AgencyAccessToken}}
 
 ###
 
-### Run full flow: list → create or add partner → verification info
+### Run full flow: list → create or add partner → verification info (pass both tokens)
 POST {{FastAct_HostAddress}}/api/businesscenters/flow
 Content-Type: application/json
+Access-Token: {{AccessToken}}
+Agency-Access-Token: {{AgencyAccessToken}}
 
 {
   "type": "SELF_SERVICE",
